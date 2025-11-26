@@ -260,24 +260,36 @@ class CalculadoraCientifica:
             ast.UAdd: operator.pos,
         }
 
-        def _avaliar_no(no):
+        def _avaliar_no(no, profundidade=0):
             """Avalia recursivamente os nós da AST."""
+            # Limitar profundidade para prevenir expressões muito complexas
+            if profundidade > 50:
+                raise ValueError("Expressão muito complexa")
+
             if isinstance(no, ast.Constant):
-                return no.value
+                valor = no.value
+                # Limitar valores de expoentes para prevenir problemas de performance
+                if isinstance(valor, (int, float)) and abs(valor) > 1e100:
+                    raise ValueError("Número muito grande")
+                return valor
             elif isinstance(no, ast.BinOp):
-                esquerda = _avaliar_no(no.left)
-                direita = _avaliar_no(no.right)
+                esquerda = _avaliar_no(no.left, profundidade + 1)
+                direita = _avaliar_no(no.right, profundidade + 1)
+                # Limitar expoentes para prevenir operações muito custosas
+                if isinstance(no.op, ast.Pow):
+                    if isinstance(direita, (int, float)) and abs(direita) > 1000:
+                        raise ValueError("Expoente muito grande")
                 return operadores[type(no.op)](esquerda, direita)
             elif isinstance(no, ast.UnaryOp):
-                operando = _avaliar_no(no.operand)
+                operando = _avaliar_no(no.operand, profundidade + 1)
                 return operadores[type(no.op)](operando)
             elif isinstance(no, ast.Expression):
-                return _avaliar_no(no.body)
+                return _avaliar_no(no.body, profundidade + 1)
             else:
                 raise ValueError(f"Operação não suportada: {type(no).__name__}")
 
-        # Validar caracteres permitidos na expressão
-        padrao_valido = r'^[\d\.\+\-\*\/\(\)\s\*\*]+$'
+        # Validar caracteres permitidos na expressão (dígitos, ponto decimal, operadores, parênteses e espaços)
+        padrao_valido = r'^[\d\+\-\*/\(\)\s\.]+$'
         if not re.match(padrao_valido, expressao):
             raise ValueError("Expressão contém caracteres inválidos")
 
