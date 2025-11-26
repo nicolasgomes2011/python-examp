@@ -1,0 +1,4 @@
+# Não há dependências externas necessárias
+# A calculadora usa apenas bibliotecas padrão do Python:
+# - tkinter (interface gráfica)
+# - math (funções matemáticas)
