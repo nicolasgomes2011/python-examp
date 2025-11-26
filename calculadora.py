@@ -7,6 +7,9 @@ Uma calculadora funcional com todos os recursos de uma calculadora científica.
 import tkinter as tk
 from tkinter import messagebox
 import math
+import ast
+import operator
+import re
 
 
 class CalculadoraCientifica:
@@ -210,7 +213,7 @@ class CalculadoraCientifica:
         self.display.insert(0, conteudo[:-1])
 
     def _calcular(self):
-        """Calcula a expressão."""
+        """Calcula a expressão de forma segura."""
         try:
             expressao = self.display.get()
 
@@ -218,8 +221,8 @@ class CalculadoraCientifica:
             if not expressao:
                 return
 
-            # Avaliar a expressão
-            resultado = eval(expressao)
+            # Avaliar a expressão de forma segura
+            resultado = self._avaliar_expressao_segura(expressao)
 
             # Formatar resultado
             if isinstance(resultado, float):
@@ -241,32 +244,85 @@ class CalculadoraCientifica:
             messagebox.showerror("Erro", f"Erro no cálculo: {str(e)}")
             self._limpar()
 
+    def _avaliar_expressao_segura(self, expressao):
+        """
+        Avalia uma expressão matemática de forma segura,
+        sem usar eval() diretamente.
+        """
+        # Operadores permitidos
+        operadores = {
+            ast.Add: operator.add,
+            ast.Sub: operator.sub,
+            ast.Mult: operator.mul,
+            ast.Div: operator.truediv,
+            ast.Pow: operator.pow,
+            ast.USub: operator.neg,
+            ast.UAdd: operator.pos,
+        }
+
+        def _avaliar_no(no):
+            """Avalia recursivamente os nós da AST."""
+            if isinstance(no, ast.Constant):
+                return no.value
+            elif isinstance(no, ast.BinOp):
+                esquerda = _avaliar_no(no.left)
+                direita = _avaliar_no(no.right)
+                return operadores[type(no.op)](esquerda, direita)
+            elif isinstance(no, ast.UnaryOp):
+                operando = _avaliar_no(no.operand)
+                return operadores[type(no.op)](operando)
+            elif isinstance(no, ast.Expression):
+                return _avaliar_no(no.body)
+            else:
+                raise ValueError(f"Operação não suportada: {type(no).__name__}")
+
+        # Validar caracteres permitidos na expressão
+        padrao_valido = r'^[\d\.\+\-\*\/\(\)\s\*\*]+$'
+        if not re.match(padrao_valido, expressao):
+            raise ValueError("Expressão contém caracteres inválidos")
+
+        try:
+            arvore = ast.parse(expressao, mode='eval')
+            return _avaliar_no(arvore)
+        except (SyntaxError, ValueError) as e:
+            raise ValueError(f"Expressão inválida: {str(e)}")
+
     def _funcao_trig(self, funcao):
         """Aplica função trigonométrica."""
         try:
-            valor = float(self.display.get())
-
-            # Converter para radianos se estiver em graus
-            if self.angulo_em_graus:
-                valor = math.radians(valor)
+            valor_display = float(self.display.get())
 
             if self.segundo_nivel:
-                # Funções inversas
+                # Funções inversas (asin, acos, atan)
+                # Para asin e acos, o valor deve estar entre -1 e 1
                 if funcao == "sin":
-                    resultado = math.asin(valor if not self.angulo_em_graus else math.sin(valor))
-                    if self.angulo_em_graus:
-                        resultado = math.degrees(math.asin(float(self.display.get()) / 1 if abs(float(self.display.get())) <= 1 else 0))
+                    if abs(valor_display) > 1:
+                        raise ValueError("asin requer valor entre -1 e 1")
+                    resultado = math.asin(valor_display)
                 elif funcao == "cos":
-                    resultado = math.degrees(math.acos(float(self.display.get()))) if self.angulo_em_graus else math.acos(float(self.display.get()))
+                    if abs(valor_display) > 1:
+                        raise ValueError("acos requer valor entre -1 e 1")
+                    resultado = math.acos(valor_display)
                 elif funcao == "tan":
-                    resultado = math.degrees(math.atan(float(self.display.get()))) if self.angulo_em_graus else math.atan(float(self.display.get()))
+                    resultado = math.atan(valor_display)
+
+                # Converter para graus se necessário
+                if self.angulo_em_graus:
+                    resultado = math.degrees(resultado)
             else:
+                # Funções diretas (sin, cos, tan)
+                # Converter para radianos se estiver em graus
+                if self.angulo_em_graus:
+                    valor_rad = math.radians(valor_display)
+                else:
+                    valor_rad = valor_display
+
                 if funcao == "sin":
-                    resultado = math.sin(valor)
+                    resultado = math.sin(valor_rad)
                 elif funcao == "cos":
-                    resultado = math.cos(valor)
+                    resultado = math.cos(valor_rad)
                 elif funcao == "tan":
-                    resultado = math.tan(valor)
+                    resultado = math.tan(valor_rad)
 
             self.display.delete(0, tk.END)
             self.display.insert(0, str(round(resultado, 10)))
@@ -412,18 +468,14 @@ class CalculadoraCientifica:
             messagebox.showerror("Erro", "Valor inválido para memória!")
 
     def _tecla_pressionada(self, evento):
-        """Trata eventos de teclado."""
-        tecla = evento.char
+        """Trata eventos de teclado especiais."""
         keysym = evento.keysym
 
-        if tecla in "0123456789.+-*/()":
-            pass  # Entry já trata
-        elif keysym == "Return" or keysym == "KP_Enter":
+        if keysym == "Return" or keysym == "KP_Enter":
             self._calcular()
         elif keysym == "Escape":
             self._limpar()
-        elif keysym == "BackSpace":
-            pass  # Entry já trata
+        # Caracteres numéricos, operadores e BackSpace são tratados pelo Entry
 
 
 def main():
